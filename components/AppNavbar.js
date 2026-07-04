@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,9 +25,9 @@ const navItems = [
   },
   {
     key: "add",
-    label: "Add",
-    icon: "add",
-    activeIcon: "add",
+    label: "Add Player",
+    icon: "person-add-outline",
+    activeIcon: "person-add",
     routeName: "AddPlayer",
     isActive: (routeName) => routeName === "AddPlayer",
     getParams: (selectedSport) => ({ selectedSport }),
@@ -96,11 +96,14 @@ const AppNavbar = ({
             >
               <Ionicons
                 name={active ? item.activeIcon : item.icon}
-                size={item.prominent ? 31 : 21}
+                size={item.prominent ? 26 : 21}
                 color={iconColor}
               />
               {showLabel && (
-                <Text numberOfLines={1} style={[styles.label, active && styles.labelActive]}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.label, active && styles.labelActive]}
+                >
                   {item.label}
                 </Text>
               )}
@@ -158,18 +161,19 @@ const styles = StyleSheet.create({
     height: 58,
     minHeight: 58,
     borderRadius: radii.pill,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.warning,
     marginTop: -22,
     borderWidth: 4,
     borderColor: colors.background,
-    shadowColor: colors.primary,
+    shadowColor: colors.warning,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.26,
     shadowRadius: 14,
     elevation: 8,
   },
   prominentActive: {
     backgroundColor: colors.warning,
+    shadowOpacity: 0.32,
   },
   label: {
     color: colors.mutedStrong,
