@@ -1,26 +1,36 @@
 {
   "expo": {
-    "name": "TeamUp Team Management App",
+    "name": "TeamUp Your Personal Manager",
     "slug": "TeamUp",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#101820",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#101820"
     },
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "package": "com.teamUp.teamManagementApp",
-      "versionCode": 1,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#101820"
       }
+    },
+    "androidStatusBar": {
+      "backgroundColor": "#101820",
+      "barStyle": "light-content",
+      "translucent": false
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#101820",
+      "barStyle": "light-content"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -29,6 +39,9 @@
       "eas": {
         "projectId": "ac85a3c4-8bc4-49ef-ac48-a2d2da572fb7"
       }
-    }
+    },
+    "plugins": [
+      "expo-font"
+    ]
   }
 }

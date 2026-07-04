@@ -1,32 +1,26 @@
-// Footer.js
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { colors, spacing, typography } from "../utils/theme";
 
 const currentYear = new Date().getFullYear();
 
-const Footer = () => {
-  return (
-    <View style={styles.footerContainer}>
-      <Text style={styles.footerText}>
-        © {currentYear} TeamUp by HorizonTech
-      </Text>
-    </View>
-  );
-};
+const Footer = () => (
+  <View style={styles.footerContainer}>
+    <Text style={styles.footerText}>(c) {currentYear} TeamUp by HorizonTech</Text>
+  </View>
+);
 
 const styles = StyleSheet.create({
   footerContainer: {
-    backgroundColor: "#25292e",
-    padding: 15,
+    backgroundColor: colors.background,
+    padding: spacing.md,
     alignItems: "center",
     justifyContent: "center",
-    position: "absolute",
-    bottom: 0,
-    width: "100%",
   },
   footerText: {
-    color: "#fff",
-    fontSize: 14,
+    color: colors.muted,
+    fontSize: typography.small,
+    fontWeight: "700",
   },
 });
 

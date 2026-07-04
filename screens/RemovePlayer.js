@@ -1,118 +1,214 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
-  StyleSheet,
-  View,
-  Text,
-  FlatList,
-  TextInput,
-  TouchableOpacity,
   Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ActionButton from "../components/ActionButton";
+import EmptyState from "../components/EmptyState";
+import ScreenHeader from "../components/ScreenHeader";
+import SearchInput from "../components/SearchInput";
+import { deletePlayers, getPlayers } from "../utils/storage";
+import { colors, layout, pressedStyle, radii, spacing, typography } from "../utils/theme";
+
+const availabilityColor = {
+  Available: colors.success,
+  Maybe: colors.warning,
+  Unavailable: colors.danger,
+};
 
 const RemovePlayer = ({ navigation, route }) => {
   const selectedSport = route.params?.selectedSport || "Football";
+  const insets = useSafeAreaInsets();
   const [players, setPlayers] = useState([]);
-  const [selectedPlayers, setSelectedPlayers] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    const fetchPlayers = async () => {
-      try {
-        const storedPlayers = await AsyncStorage.getItem("players");
-        if (storedPlayers) {
-          const sortedPlayers = JSON.parse(storedPlayers).sort((a, b) =>
-            a.localeCompare(b),
-          );
-          setPlayers(sortedPlayers);
-        }
-      } catch (error) {
-        console.error("Error fetching players:", error);
-      }
-    };
-    fetchPlayers();
-  }, []);
+  const loadPlayers = useCallback(async () => {
+    const nextPlayers = await getPlayers(selectedSport);
+    setPlayers(nextPlayers);
+    setSelectedIds((current) => current.filter((id) => nextPlayers.some((player) => player.id === id)));
+  }, [selectedSport]);
 
-  const togglePlayer = (player) => {
-    setSelectedPlayers((prev) =>
-      prev.includes(player)
-        ? prev.filter((p) => p !== player)
-        : [...prev, player],
+  useFocusEffect(
+    useCallback(() => {
+      loadPlayers();
+    }, [loadPlayers]),
+  );
+
+  const filteredPlayers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return players;
+    return players.filter((player) => {
+      const haystack = `${player.name} ${player.position} ${player.jersey} ${player.availability}`.toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [players, searchQuery]);
+
+  const allFilteredSelected = !!filteredPlayers.length && selectedIds.length === filteredPlayers.length;
+  const footerOffset = layout.navHeight + Math.max(insets.bottom, spacing.sm);
+
+  const togglePlayer = (playerId) => {
+    setSelectedIds((current) =>
+      current.includes(playerId)
+        ? current.filter((id) => id !== playerId)
+        : [...current, playerId],
     );
   };
 
-  const handleRemove = async () => {
-    if (selectedPlayers.length === 0) return;
+  const handleRemove = () => {
+    if (!selectedIds.length) return;
 
-    try {
-      const updatedPlayers = players.filter(
-        (player) => !selectedPlayers.includes(player),
-      );
-      await AsyncStorage.setItem("players", JSON.stringify(updatedPlayers));
-      setPlayers(updatedPlayers);
-      setSelectedPlayers([]);
-
-      // Show popup confirming deletion
-      Alert.alert(
-        "Player Removed",
-        `${selectedPlayers.length} player(s) deleted successfully!`,
-        [{ text: "OK" }],
-      );
-    } catch (error) {
-      console.error("Error removing players:", error);
-      Alert.alert("Error", "Failed to remove players. Please try again.");
-    }
+    Alert.alert(
+      "Delete players",
+      `Remove ${selectedIds.length} player${selectedIds.length === 1 ? "" : "s"} from ${selectedSport}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            const nextPlayers = await deletePlayers(selectedSport, selectedIds);
+            setPlayers(nextPlayers);
+            setSelectedIds([]);
+          },
+        },
+      ],
+    );
   };
 
-  const filteredPlayers = players.filter((p) =>
-    p.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+  const renderPlayer = ({ item }) => {
+    const selected = selectedIds.includes(item.id);
 
-  const renderPlayer = ({ item, index }) => (
-    <TouchableOpacity
-      style={[
-        styles.playerRow,
-        selectedPlayers.includes(item) && styles.playerSelected,
-      ]}
-      onPress={() => togglePlayer(item)}
-    >
-      <Text style={styles.sn}>{index + 1}.</Text>
-      <Text style={styles.playerName}>{item}</Text>
-    </TouchableOpacity>
-  );
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        accessibilityLabel={`${selected ? "Deselect" : "Select"} ${item.name}`}
+        hitSlop={spacing.xxs}
+        onPress={() => togglePlayer(item.id)}
+        style={({ pressed }) => [styles.playerCard, selected && styles.playerSelected, pressed && pressedStyle]}
+      >
+        <View style={[styles.avatar, selected && styles.avatarSelected]}>
+          <Text style={[styles.avatarText, selected && styles.avatarTextSelected]}>
+            {item.jersey || item.name.slice(0, 2).toUpperCase()}
+          </Text>
+        </View>
+        <View style={styles.playerBody}>
+          <Text style={styles.playerName}>{item.name}</Text>
+          <Text style={styles.playerMeta} numberOfLines={1}>
+            {item.position || "No position"} - Skill {item.skill}
+          </Text>
+          <View style={styles.badges}>
+            <View style={[styles.dot, { backgroundColor: availabilityColor[item.availability] || colors.muted }]} />
+            <Text style={styles.badgeText}>{item.availability}</Text>
+          </View>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${item.name}`}
+          hitSlop={spacing.xs}
+          onPress={(event) => {
+            event.stopPropagation?.();
+            navigation.navigate("AddPlayer", { selectedSport, playerId: item.id });
+          }}
+          style={({ pressed }) => [styles.editButton, pressed && pressedStyle]}
+        >
+          <Ionicons name="create-outline" size={20} color={colors.text} />
+        </Pressable>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Remove Players for {selectedSport}</Text>
-
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search Player"
-        placeholderTextColor="#ccc"
-        value={searchQuery}
-        onChangeText={setSearchQuery}
+      <ScreenHeader
+        title="Roster"
+        subtitle={selectedSport}
+        navigation={navigation}
+        rightAction={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add player"
+            hitSlop={spacing.xs}
+            onPress={() => navigation.navigate("AddPlayer", { selectedSport })}
+            style={({ pressed }) => [styles.headerAction, pressed && pressedStyle]}
+          >
+            <Ionicons name="add" size={24} color={colors.ink} />
+          </Pressable>
+        }
       />
 
-      <FlatList
-        data={filteredPlayers}
-        renderItem={renderPlayer}
-        keyExtractor={(item, index) => index.toString()}
-        contentContainerStyle={styles.listContent}
-      />
+      <View style={styles.searchArea}>
+        <SearchInput placeholder="Search roster" value={searchQuery} onChangeText={setSearchQuery} />
+      </View>
 
-      <TouchableOpacity
-        style={[
-          styles.button,
-          selectedPlayers.length ? styles.buttonActive : styles.buttonDisabled,
-        ]}
-        onPress={handleRemove}
-        disabled={selectedPlayers.length === 0}
-      >
-        <Text style={styles.buttonText}>
-          Remove{" "}
-          {selectedPlayers.length > 0 ? `(${selectedPlayers.length})` : ""}
-        </Text>
-      </TouchableOpacity>
+      <View style={styles.toolbar}>
+        <Text style={styles.countText}>{filteredPlayers.length} shown</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={allFilteredSelected ? "Clear selected players" : "Select all players"}
+          disabled={!filteredPlayers.length}
+          hitSlop={spacing.xs}
+          onPress={() => setSelectedIds(allFilteredSelected ? [] : filteredPlayers.map((player) => player.id))}
+        >
+          {({ pressed }) => (
+            <Text style={[styles.linkText, !filteredPlayers.length && styles.linkDisabled, pressed && styles.linkPressed]}>
+              {allFilteredSelected ? "Clear" : "Select All"}
+            </Text>
+          )}
+        </Pressable>
+      </View>
+
+      {players.length ? (
+        <FlatList
+          data={filteredPlayers}
+          renderItem={renderPlayer}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[styles.listContent, { paddingBottom: footerOffset + 118 }]}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <EmptyState icon="search-outline" title="No matches" body="Try another name, number, or position." />
+          }
+        />
+      ) : (
+        <View style={styles.emptyWrap}>
+          <EmptyState
+            icon="people-outline"
+            title="No players yet"
+            body="Build this sport roster before creating a lineup."
+            actionTitle="Add Player"
+            onAction={() => navigation.navigate("AddPlayer", { selectedSport })}
+          />
+        </View>
+      )}
+
+      <View style={[styles.footerActions, { bottom: footerOffset }]}>
+        <View style={styles.footerInner}>
+          <ActionButton
+            title="Create Lineup"
+            icon="git-merge-outline"
+            variant="secondary"
+            onPress={() => navigation.navigate("CreateTeam", { selectedSport })}
+            disabled={!players.length}
+            style={styles.footerButton}
+          />
+          <ActionButton
+            title={selectedIds.length ? `Delete (${selectedIds.length})` : "Delete"}
+            icon="trash-outline"
+            variant="danger"
+            onPress={handleRemove}
+            disabled={!selectedIds.length}
+            style={styles.footerButton}
+          />
+        </View>
+      </View>
     </View>
   );
 };
@@ -122,67 +218,146 @@ export default RemovePlayer;
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#25292e",
-    padding: 20,
+    backgroundColor: colors.background,
   },
-  title: {
-    fontSize: 26,
-    fontWeight: "bold",
-    color: "#fff",
-    marginBottom: 20,
-    textAlign: "center",
-    marginTop: 50,
+  headerAction: {
+    width: layout.touchTarget,
+    height: layout.touchTarget,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  searchInput: {
+  searchArea: {
+    paddingHorizontal: spacing.md,
+  },
+  toolbar: {
     width: "100%",
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#555",
-    color: "#fff",
-    marginBottom: 15,
+    maxWidth: layout.maxWidth,
+    alignSelf: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  countText: {
+    color: colors.muted,
+    fontSize: typography.small,
+    fontWeight: "800",
+  },
+  linkText: {
+    color: colors.primary,
+    fontSize: typography.small,
+    fontWeight: "900",
+  },
+  linkDisabled: {
+    color: colors.muted,
+  },
+  linkPressed: {
+    opacity: 0.7,
   },
   listContent: {
-    paddingBottom: 20,
+    width: "100%",
+    maxWidth: layout.maxWidth,
+    alignSelf: "center",
+    paddingHorizontal: spacing.md,
   },
-  playerRow: {
+  playerCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#1e2226",
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 10,
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
   },
   playerSelected: {
-    backgroundColor: "#d11818ee",
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerSoft,
   },
-  sn: {
-    color: "#fff",
-    width: 30,
-    fontWeight: "bold",
-    fontSize: 16,
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surfaceSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarSelected: {
+    backgroundColor: colors.danger,
+  },
+  avatarText: {
+    color: colors.text,
+    fontWeight: "900",
+    fontSize: typography.body,
+  },
+  avatarTextSelected: {
+    color: colors.ink,
+  },
+  playerBody: {
+    flex: 1,
+    minWidth: 0,
   },
   playerName: {
-    color: "#fff",
+    color: colors.text,
     fontSize: 16,
-    flex: 1,
-    fontWeight: "bold",
+    fontWeight: "900",
   },
-  button: {
-    padding: 16,
-    borderRadius: 8,
+  playerMeta: {
+    color: colors.muted,
+    fontSize: 12,
+    marginTop: 3,
+  },
+  badges: {
+    flexDirection: "row",
     alignItems: "center",
-    marginTop: 10,
+    gap: 6,
+    marginTop: 7,
   },
-  buttonActive: {
-    backgroundColor: "#ff4d4d",
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.pill,
   },
-  buttonDisabled: {
-    backgroundColor: "#555",
+  badgeText: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "800",
   },
-  buttonText: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 16,
+  editButton: {
+    width: layout.touchTarget,
+    height: layout.touchTarget,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyWrap: {
+    paddingHorizontal: spacing.md,
+  },
+  footerActions: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  footerInner: {
+    width: "100%",
+    maxWidth: layout.maxWidth,
+    alignSelf: "center",
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
+  footerButton: {
+    flex: 1,
   },
 });
