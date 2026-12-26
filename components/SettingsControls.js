@@ -1,10 +1,13 @@
+import { Medallion } from "./CardFinish";
 import React from "react";
 import { View, Switch } from "react-native";
 import { useUI, Row, T, Tap, Icon } from "./Kit";
-export function Toggle({ label, value, onChange, hint }) {
+export { FormCard as SettingsCard } from "./Kit";
+export function Toggle({ label, value, onChange, hint, icon }) {
   const { c } = useUI();
   return (
     <Row style={{ minHeight: 46 }}>
+      {icon && <Icon name={icon} size={21} />}
       <View style={{ flex: 1, gap: 3 }}>
         <T bold>{label}</T>
         {hint && (
@@ -17,7 +20,7 @@ export function Toggle({ label, value, onChange, hint }) {
         accessibilityLabel={label}
         value={value}
         onValueChange={onChange}
-        trackColor={{ true: "#00845D", false: "#82958F" }}
+        trackColor={{ true: c.primary, false: "#82958F" }}
       />
     </Row>
   );
@@ -27,15 +30,14 @@ export function LinkRow({ icon, label, detail, action }) {
   return (
     <Tap
       accessibilityLabel={label}
+      accessibilityHint={detail}
       onPress={action}
       style={{ paddingVertical: 8 }}
     >
       <Row>
-        <View
-          style={{ backgroundColor: c.tint, padding: 10, borderRadius: 13 }}
-        >
+        <Medallion small colors={[c.tint, c.green]}>
           <Icon name={icon} size={21} />
-        </View>
+        </Medallion>
         <View style={{ flex: 1, gap: 3 }}>
           <T bold size={16}>
             {label}

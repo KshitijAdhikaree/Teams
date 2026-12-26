@@ -15,9 +15,14 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { UI, Icon, T, Row, Tap, Btn, palette, useUI } from "./components/Kit";
-import { SPORTS, getSportMeta } from "./utils/sports";
+import { UI, Icon, T, Row, Tap, palette } from "./components/Kit";
+import { getSportMeta } from "./utils/sports";
 import * as db from "./utils/storage";
+import { openLineup } from "./utils/lineup";
+import WelcomeSports from "./screens/WelcomeSports";
+import { FlyingCard } from "./screens/SportCarousel";
+import { Attendance, EventSetup } from "./screens/HomeTools";
+import TeamUpBrand from "./components/TeamUpBrand";
 import Dashboard, { Games } from "./screens/Dashboard";
 import Players from "./screens/Players";
 import Builder from "./screens/Builder";
@@ -25,12 +30,9 @@ import Settings from "./screens/Settings";
 import { defaults, gamePrefs, optionsKey } from "./utils/preferences";
 import { recover } from "./utils/backup";
 
-const tabs = {
-  Home: "home-variant",
-  Roster: "account-group",
-  Saved: "bookmark",
-  Settings: "cog",
-};
+import { sportTheme } from "./utils/sportTheme";
+import BottomNav from "./components/BottomNav";
+
 const themeKey = db.themeKey;
 export default function App() {
   return (
@@ -60,26 +62,27 @@ function Shell() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [drafts, setDrafts] = useState({}),
-    [kind, setKind] = useState("quick"),
-    [returnTo, setReturn] = useState("Home");
+    [kind, setKind] = useState("quick");
+  const [toolSeed, setToolSeed] = useState(null);
+  const [homeHeight, setHomeHeight] = useState(0);
+  const [deckOpen, setDeckOpen] = useState(false);
+  const collapseDeck = useRef(null);
+  const [flight, setFlight] = useState(null);
   const scroll = useRef(null),
+    scrollY = useRef(0),
     lock = useRef(false);
   const fade = useRef(new Animated.Value(1)).current,
-    reduceMotion = useRef(true);
+    [reduceMotion, setReduceMotion] = useState(true);
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      reduceMotion.current = value;
-    });
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
     const subscription = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
-      (value) => {
-        reduceMotion.current = value;
-      },
+      setReduceMotion,
     );
     return () => subscription.remove();
   }, []);
   useEffect(() => {
-    if (reduceMotion.current || options.reduce) return;
+    if (reduceMotion) return;
     fade.setValue(0.65);
     Animated.timing(fade, {
       toValue: 1,
@@ -91,15 +94,46 @@ function Shell() {
       appearance === "System" ? scheme === "dark" : appearance === "Dark",
     ),
     meta = getSportMeta(sport);
+  const motionOff = reduceMotion;
+  const transition = page === "Home" && !motionOff ? flight : null;
+  const matchGame = options.matchGameAccent !== false;
+  const outgoingTheme =
+    transition && matchGame && sportTheme(transition.item.name, c.dark);
+  // Preview the next palette without changing the deck index or loading its roster.
+  const revealingSport =
+    transition && !transition.dragging && busy ? transition.next : null;
+  Object.assign(c, sportTheme(transition?.next || sport, c.dark, matchGame));
   const key = sport + ":" + kind,
     game = drafts[key];
   function update(patch) {
     setDrafts((all) => ({ ...all, [key]: { ...all[key], ...patch } }));
   }
-  function go(next) {
+  const trail = useRef([]);
+  const backActions = useRef(new Set());
+  const [savedTab, setSavedTab] = useState("All");
+  const [playerTitle, setPlayerTitle] = useState("");
+  function go(next, returning = false) {
+    if (next !== page) setPlayerTitle("");
+    if (!returning && next !== page) {
+      if (["Welcome", "Home", "Saved", "Settings"].includes(next)) {
+        trail.current = [];
+        if (next === "Saved") setSavedTab("All");
+      } else {
+        trail.current.push({ page, y: scrollY.current });
+      }
+    }
+    if (next !== "Home") {
+      setDeckOpen(false);
+      setFlight(null);
+    }
     setError("");
-    if (next !== "Sports" && !(page === "Sports" && next === "Settings"))
-      setSection("");
+    setSection("");
+    if (
+      page === "Build" &&
+      next !== "Build" &&
+      (game?.event || kind === "savedGame")
+    )
+      setDrafts((all) => ({ ...all, [key]: null }));
     setPage(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
@@ -117,14 +151,19 @@ function Shell() {
       setBusy(false);
     }
   }
-  async function refresh(name = sport) {
+  async function refresh(name = sport, preferredSports) {
     const [players, saves] = await Promise.all([
       db.getPlayers(name),
       db.getLineups(name),
     ]);
+    if (preferredSports) {
+      await db.savePreferredSports(preferredSports);
+      setPrefs(preferredSports);
+    }
     setRoster(players);
     setGames(saves);
     setSport(name);
+    return players;
   }
   async function reload(restored = false) {
     await recover();
@@ -138,12 +177,8 @@ function Shell() {
     setAppearance(theme || "System");
     setPrefs(settings.preferredSports);
     if (restored) setDrafts({});
-    if (settings.onboardingComplete)
-      await refresh(
-        next.startup === "Last used"
-          ? settings.preferredSports[0]
-          : next.startup,
-      );
+    // Each sport selection moves it to the front of the saved history.
+    if (settings.onboardingComplete) await refresh(settings.preferredSports[0]);
     go(settings.onboardingComplete ? "Home" : "Welcome");
   }
   function boot() {
@@ -154,13 +189,25 @@ function Shell() {
   useEffect(() => {
     boot();
   }, []);
-  function choose(name) {
-    run(async () => {
-      const sports = [name, ...prefs.filter((x) => x !== name)];
-      await db.savePreferredSports(sports);
-      await refresh(name);
-      setPrefs(sports);
-      go(page === "Sports" && returnTo === "Settings" ? "Settings" : "Home");
+  function choose(name, favoriteOrder) {
+    return run(async () => {
+      const sports =
+        page === "Welcome" && favoriteOrder
+          ? favoriteOrder
+          : [name, ...prefs.filter((x) => x !== name)];
+      if (favoriteOrder || page === "Welcome") {
+        const next = {
+          ...options,
+          ...(favoriteOrder && { customFavoriteOrder: true }),
+          favorites: [
+            ...new Set([...(favoriteOrder || options.favorites), name]),
+          ],
+        };
+        await AsyncStorage.setItem(optionsKey, JSON.stringify(next));
+        setOptions(next);
+      }
+      await refresh(name, sports);
+      if (page === "Welcome") go("Home");
     });
   }
   function reset(eraseGames) {
@@ -176,8 +223,40 @@ function Shell() {
       go("Welcome");
     });
   }
+  function showField() {
+    const id = sport + ":field";
+    const next = openLineup(
+      sport,
+      gamePrefs(options, meta),
+      roster,
+      drafts[id],
+    );
+    setDrafts((all) => ({ ...all, [id]: { ...next, fromPicker: false } }));
+    setKind("field");
+    go("Build");
+  }
+  function openTool(tool, seed = null) {
+    setToolSeed(seed);
+    go(tool);
+  }
   function start(type, source, replay = false, players) {
-    const id = sport + ":" + type;
+    if (
+      source?.kind === "quick" &&
+      !source.players.length &&
+      (replay || !source.event)
+    )
+      return openTool(
+        source.teams.length > 2 ? "Tournament" : "Scoreboard",
+        source,
+      );
+    if (type === "field" && !source && !players) return showField();
+    // Standalone events must not replace unfinished teams or lineups.
+    const slot = source
+      ? source.event && !replay
+        ? "matchday"
+        : "savedGame"
+      : type;
+    const id = sport + ":" + slot;
     const config = gamePrefs(options, meta);
     const draft = source
       ? {
@@ -188,6 +267,7 @@ function Shell() {
                 id: undefined,
                 createdAt: undefined,
                 name: source.name + " rematch",
+                event: null,
               }
             : {}),
           stage: "board",
@@ -204,36 +284,100 @@ function Shell() {
           formationName: config.formation,
           stage: "pick",
         };
-    if (source || players || !drafts[id])
+    if (source || players || !drafts[id] || drafts[id]?.event)
       setDrafts((all) => ({ ...all, [id]: draft }));
-    setKind(type);
+    setKind(slot);
     go("Build");
   }
-  function close() {
+  function returnToOrigin() {
+    const origin = trail.current.pop();
+    go(origin?.page || "Home", true);
+    if (origin?.y)
+      requestAnimationFrame(() =>
+        scroll.current?.scrollTo({ y: origin.y, animated: false }),
+      );
+  }
+  function close(destination) {
     setDrafts((all) => ({ ...all, [key]: null }));
-    go("Home");
+    if (destination === "Saved") {
+      if (
+        trail.current.at(-1)?.page === "Saved" &&
+        ["All", game.kind === "field" ? "Lineups" : "Teams"].includes(savedTab)
+      )
+        returnToOrigin();
+      else go("Saved");
+    } else returnToOrigin();
   }
   function back() {
+    if (busy) return;
+    const nested = [...backActions.current].sort(
+      (a, b) => b.priority - a.priority,
+    )[0];
+    if (nested) return nested.run();
     if (page === "Settings" && section) openSection("");
-    else if (page === "Sports") go(returnTo);
-    else if (page === "Build" && game.stage === "board") {
-      update({ stage: "pick" });
-      scroll.current.scrollTo({ y: 0 });
-    } else go("Home");
+    else if (page === "Build" && game.event) close();
+    else if (page === "Build" && game.stage === "board" && game.fromPicker) {
+      update({ stage: "pick", fromPicker: false });
+      scroll.current?.scrollTo({ y: 0 });
+    } else returnToOrigin();
   }
+  const latestBack = useRef(back);
+  latestBack.current = back;
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const history = window.history;
+    const inside = !["Home", "Welcome", "Loading"].includes(page);
+    if (inside && !history.state?.teamUp)
+      history.pushState({ teamUp: true }, "");
+    if (!inside && history.state?.teamUp) history.back();
+    const pop = () => {
+      if (!inside || history.state?.teamUp) return;
+      history.pushState({ teamUp: true }, "");
+      latestBack.current();
+    };
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, [page]);
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (["Welcome", "Home", "Loading"].includes(page)) return false;
-      back();
+      latestBack.current();
       return true;
     });
     return () => sub.remove();
-  }, [page, game, returnTo, section]);
+  }, [page, game, section]);
+  const settingsOffset = useRef(0);
   function openSection(name) {
+    if (name && !section) settingsOffset.current = scrollY.current;
     setSection(name);
-    scroll.current?.scrollTo({ y: 0, animated: false });
+    requestAnimationFrame(() =>
+      scroll.current?.scrollTo({
+        y: name ? 0 : settingsOffset.current,
+        animated: false,
+      }),
+    );
   }
-  const sports = ["Welcome", "Sports"].includes(page);
+  const welcome = page === "Welcome";
+  const eventSetup = page === "Scoreboard" || page === "Tournament";
+  const settingsPage = page === "Settings";
+  const compactPage =
+    eventSetup || (settingsPage && !!section) || page === "Attendance" || page === "Roster";
+  const setupTitle =
+    playerTitle ||
+    (settingsPage
+      ? section
+      : eventSetup
+        ? page
+        : page === "Attendance"
+          ? "Who’s Playing?"
+          : page === "Roster"
+            ? "Manage roster"
+            : page === "Build" && game && !game.event
+              ? game.kind === "quick"
+                ? "Quick Teams"
+                : "Lineup Manager"
+              : null);
+
   const value = {
     options,
     changeOptions,
@@ -242,7 +386,18 @@ function Shell() {
     openSection,
     reload,
     appearance,
-    motionOff: options.reduce || reduceMotion.current,
+    setFlight,
+    draggingCard: flight?.dragging ? flight.item.name : null,
+    deckOpen,
+    setDeckOpen,
+    collapseDeck,
+    motionOff,
+    revealingSport,
+    accentFade: outgoingTheme && {
+      colors: outgoingTheme.accent,
+      wordmark: outgoingTheme.wordmark,
+      opacity: transition.fade,
+    },
     changeTheme: (x) =>
       run(async () => {
         await AsyncStorage.setItem(themeKey, x);
@@ -256,19 +411,22 @@ function Shell() {
     refresh,
     run,
     busy,
+    error,
     go,
+    openTool,
+    back,
+    backActions,
+    savedTab,
+    setSavedTab,
     start,
     close,
     game,
     update,
     drafts,
     scroll,
+    scrollY,
     wide: width >= 680,
     fail: setError,
-    switchSport: () => {
-      setReturn(page);
-      go("Sports");
-    },
   };
   if (page === "Loading" && !error) {
     return (
@@ -307,61 +465,63 @@ function Shell() {
               alignSelf: "center",
             }}
           >
-            <Row
-              style={{
-                paddingHorizontal: 18,
-                paddingVertical: 10,
-                justifyContent: "space-between",
-              }}
-            >
-              {page === "Build" || page === "Sports" ? (
+            {welcome ||
+            page === "Saved" ||
+            (settingsPage && !section) ||
+            (page === "Build" && game?.stage === "board") ? null : deckOpen ? (
+              <Row
+                style={{
+                  paddingHorizontal: 18,
+                  height: 56,
+                  justifyContent: "space-between",
+                }}
+              >
+                <T bold size={22}>
+                  Favorites
+                </T>
                 <Tap
-                  accessibilityLabel="Back"
-                  onPress={back}
-                  style={{ width: 44 }}
+                  accessibilityLabel="Collapse sports"
+                  onPress={() => collapseDeck.current?.()}
+                  style={{ width: 44, alignItems: "center" }}
                 >
-                  <Icon name="arrow-left" color={c.ink} />
+                  <Icon name="chevron-up" size={30} color={c.green} />
                 </Tap>
-              ) : (
-                <Row>
-                  <View
-                    style={{
-                      width: 36,
-                      height: 36,
-                      overflow: "hidden",
-                      borderRadius: 10,
-                      backgroundColor: "#101815",
-                    }}
+              </Row>
+            ) : (
+              <Row
+                style={{
+                  paddingHorizontal: 18,
+                  paddingVertical: compactPage || page === "Build" ? 10 : 8,
+                  justifyContent:
+                    compactPage || page === "Build" ? "flex-start" : "center",
+                }}
+              >
+                {compactPage || page === "Build" ? (
+                  <Tap
+                    accessibilityLabel={
+                      settingsPage ? "Back to settings" : "Back"
+                    }
+                    onPress={back}
+                    style={{ width: 44 }}
                   >
-                    <Image
-                      source={require("./assets/teamup-header.png")}
-                      resizeMode="contain"
-                      style={{
-                        width: 36,
-                        height: 36,
-                        transform: [{ scale: 1.5 }],
-                      }}
-                      accessible={false}
-                    />
-                  </View>
-                  <T bold size={23}>
-                    TeamUp
-                  </T>
-                </Row>
-              )}
-              {busy && <ActivityIndicator color={c.green} />}
-              {!sports &&
-                page !== "Loading" &&
-                (page === "Build" ? (
-                  <T bold>{sport}</T>
+                    <Icon name="arrow-left" color={c.ink} />
+                  </Tap>
                 ) : (
-                  <Btn
-                    icon={meta.icon}
-                    label={sport + "  ▾"}
-                    onPress={value.switchSport}
+                  <TeamUpBrand />
+                )}
+                {setupTitle && (
+                  <T bold size={20}>
+                    {setupTitle}
+                  </T>
+                )}
+                {busy && (
+                  <ActivityIndicator
+                    color={c.green}
+                    style={{ position: "absolute", right: 18 }}
                   />
-                ))}
-            </Row>
+                )}
+              </Row>
+            )}
             {error ? (
               <Tap
                 onPress={() => (page === "Loading" ? boot() : setError(""))}
@@ -372,157 +532,69 @@ function Shell() {
                 </T>
               </Tap>
             ) : null}
-            <ScrollView
-              ref={scroll}
-              showsVerticalScrollIndicator={false}
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{
-                paddingHorizontal: width >= 680 ? 24 : 16,
-                paddingVertical: 12,
-                paddingBottom: 40,
-                gap: 18,
-              }}
-            >
-              {sports && (
-                <Sports choose={choose} welcome={page === "Welcome"} />
-              )}
-              {page === "Home" && <Dashboard />}
-              {page === "Roster" && <Players />}
-              {page === "Saved" && <Games />}
-              {page === "Build" && <Builder key={key} />}
-              {page === "Settings" && <Settings reset={reset} error={error} />}
-            </ScrollView>
+            {welcome ? (
+              <WelcomeSports choose={choose} />
+            ) : page === "Build" ? (
+              <Builder
+                key={key}
+                editingPlayer={playerTitle}
+                setEditingPlayer={setPlayerTitle}
+              />
+            ) : (
+              <ScrollView
+                ref={scroll}
+                onLayout={({ nativeEvent }) => {
+                  if (page === "Home" && !deckOpen)
+                    setHomeHeight(nativeEvent.layout.height);
+                }}
+                bounces={page !== "Home" || deckOpen}
+                scrollEventThrottle={16}
+                onScroll={(event) => {
+                  scrollY.current = event.nativeEvent.contentOffset.y;
+                }}
+                showsVerticalScrollIndicator={false}
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{
+                  paddingHorizontal: width >= 680 ? 24 : 16,
+                  paddingTop: compactPage
+                    ? 2
+                    : page === "Home" && !deckOpen
+                      ? 4
+                      : 12,
+                  paddingBottom: page === "Home" ? 12 : 40,
+                  gap: compactPage ? 12 : page === "Home" ? 0 : 18,
+                }}
+              >
+                {page === "Home" && (
+                  <Dashboard choose={choose} viewport={homeHeight} />
+                )}
+                {page === "Attendance" && <Attendance />}
+                {eventSetup && (
+                  <EventSetup
+                    key={page}
+                    tournament={page === "Tournament"}
+                    seed={toolSeed}
+                  />
+                )}
+                {page === "Roster" && (
+                  <Players onEditingChange={setPlayerTitle} />
+                )}
+                {page === "Saved" && <Games />}
+                {page === "Settings" && (
+                  <Settings reset={reset} error={error} />
+                )}
+              </ScrollView>
+            )}
           </Animated.View>
         </KeyboardAvoidingView>
-        {!sports && page !== "Loading" && (
-          <Row
-            style={{
-              borderTopWidth: 1,
-              borderColor: c.line,
-              backgroundColor: c.card,
-              paddingVertical: 8,
-              gap: 0,
-            }}
-          >
-            {Object.entries(tabs).map(([label, icon]) => {
-              const active =
-                  page === label || (label === "Home" && page === "Build"),
-                color = active ? c.green : c.muted;
-              return (
-                <Tap
-                  key={label}
-                  accessibilityLabel={label}
-                  disabled={busy}
-                  accessibilityState={{ selected: active }}
-                  onPress={() => go(label)}
-                  style={{ flex: 1, alignItems: "center", gap: 3 }}
-                >
-                  <View
-                    style={{
-                      paddingHorizontal: 16,
-                      paddingVertical: 3,
-                      borderRadius: 20,
-                      backgroundColor: active ? c.tint : "transparent",
-                    }}
-                  >
-                    <Icon name={icon} color={color} />
-                  </View>
-                  <T bold color={color} size={12}>
-                    {label}
-                  </T>
-                </Tap>
-              );
-            })}
-          </Row>
+        {!deckOpen && !welcome && page !== "Loading" && (
+          <BottomNav page={trail.current[0]?.page || page} />
         )}
       </SafeAreaView>
+      {page === "Home" && flight && (flight.dragging || !value.motionOff) && (
+        <FlyingCard key={flight.id} flight={flight} />
+      )}
     </UI.Provider>
-  );
-}
-function Sports({ choose, welcome }) {
-  const { wide, c, sport, options } = useUI();
-  const favorite = (s) => options.favorites.includes(s.name);
-  return (
-    <>
-      <View
-        style={{
-          backgroundColor: "#073F30",
-          padding: 24,
-          borderRadius: 24,
-          overflow: "hidden",
-          gap: 8,
-        }}
-      >
-        <View
-          style={{
-            position: "absolute",
-            right: -35,
-            top: -65,
-            width: 210,
-            height: 210,
-            borderWidth: 30,
-            borderRadius: 110,
-            borderColor: "#12563F",
-          }}
-        />
-        <T color="#78E4B7" bold size={12} style={{ letterSpacing: 2 }}>
-          {welcome ? "GET STARTED" : "SWITCH SPORT"}
-        </T>
-        <T bold size={wide ? 40 : 31} color="white">
-          What are you playing?
-        </T>
-        <T color="#CFEBDF">Pick a sport. You can switch anytime.</T>
-      </View>
-      <Row wrap style={{ gap: 12, justifyContent: "space-between" }}>
-        {[...SPORTS]
-          .sort((a, b) => Number(favorite(b)) - Number(favorite(a)))
-          .map((s) => (
-            <Tap
-              key={s.name}
-              accessibilityLabel={s.name}
-              onPress={() => choose(s.name)}
-              style={{
-                width: wide ? "18.5%" : "48%",
-                borderRadius: 18,
-                padding: 15,
-                gap: 14,
-                backgroundColor: c.card,
-                borderWidth: 1,
-                borderColor: !welcome && s.name === sport ? c.green : c.line,
-              }}
-            >
-              <Row style={{ justifyContent: "space-between" }}>
-                <View
-                  style={{
-                    backgroundColor: s.accent + "35",
-                    padding: 10,
-                    borderRadius: 14,
-                  }}
-                >
-                  <Icon
-                    name={s.icon}
-                    size={28}
-                    color={c.dark ? s.accent : c.ink}
-                  />
-                </View>
-                <Icon
-                  name={
-                    !welcome && sport === s.name
-                      ? "check-circle"
-                      : "arrow-top-right"
-                  }
-                  size={18}
-                  color={c.muted}
-                />
-              </Row>
-              <T bold size={17}>
-                {favorite(s) ? "★ " : ""}
-                {s.name}
-              </T>
-            </Tap>
-          ))}
-      </Row>
-    </>
   );
 }

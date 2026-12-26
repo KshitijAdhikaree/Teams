@@ -24,6 +24,7 @@ export const defaults = {
   favorites: [],
   startup: "Last used",
   reduce: false,
+  matchGameAccent: true,
   bySport: {},
   sharing,
 };
@@ -46,12 +47,18 @@ export function validateOptions(o, sports) {
   const matches = (obj, shape) =>
     obj && Object.keys(shape).every((k) => typeof obj[k] === typeof shape[k]);
   if (
-    !matches(o, defaults) ||
+    !matches({matchGameAccent:true,...o}, defaults) ||
+    (o.accent !== undefined &&
+      !["Emerald", "Ocean", "Violet"].includes(o.accent)) ||
+    (o.sharing?.poster !== undefined &&
+      !["Stadium", "Midnight", "Plum"].includes(o.sharing.poster)) ||
+    (o.sharing?.layout !== undefined &&
+      !["Story", "Compact"].includes(o.sharing.layout)) ||
     !Array.isArray(o.favorites) ||
     !o.favorites.every((n) => names.includes(n)) ||
     !["Last used", ...names].includes(o.startup) ||
     !matches(o.sharing, sharing) ||
-    !["Image", "Text"].includes(o.sharing.format) ||
+    !["Image", "PDF", "Text"].includes(o.sharing.format) ||
     !["High", "Standard"].includes(o.sharing.quality) ||
     !o.bySport ||
     Array.isArray(o.bySport)

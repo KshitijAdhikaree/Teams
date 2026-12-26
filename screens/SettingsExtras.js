@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Btn, Card, Icon, Input, Row, T, Tap, useUI } from "../components/Kit";
+import { SectionHeading } from "../components/DeckUI";
 import { expo } from "../app.json";
 
 const store =
@@ -44,12 +45,28 @@ const articles = {
   ],
   [help]: [
     [
+      "How do I see a field?",
+      "Choose a sport on Home and open Lineup Manager. Drag players to arrange them. If nobody is available, try the 12-player sample squad or tap Use my players. Pick a smaller formation above the field to move extra players to the bench.",
+    ],
+    [
+      "How do I track a match?",
+      "Create teams or a lineup and tap Start match. Use +1 for a point or Record scorer to credit a player. Finish the match and save the result to update Saved → Stats.",
+    ],
+    [
+      "How do I run a tournament?",
+      "Generate three to six teams. Choose Start tournament and select Round robin or Knockout. Tap a fixture to switch matches. Pause your timer before starting another.",
+    ],
+    [
+      "How are teams balanced?",
+      "TeamUp compares skill and positions. Attack and defense each contribute a quarter of the rating and default to skill. Choose Customize teams to pin players before reshuffling.",
+    ],
+    [
       "How do I move to a new phone?",
       "In Settings, open Data & backup and export a file. Transfer it privately, then choose the backup on your new phone. Preview the changes before confirming Merge or Replace.",
     ],
     [
       "How do I add guests?",
-      "Open Quick Teams and choose Paste names. Use commas or one name per line. Leave Save newcomers to roster off for one-time guests.",
+      "Open Quick Teams and choose Paste names. Use commas or one name per line. Turn on Save newcomers to shared roster to use these players in every sport. Leave it off for one-time guests.",
     ],
     [
       "How do I move a player?",
@@ -61,21 +78,21 @@ const articles = {
     ],
     [
       "Where are my games?",
-      "Each sport has its own roster and saves on this device. Switch sports using the button at the top.",
+      "Your roster works across all sports. Positions, attendance, ratings and saved games stay with each sport. On Home, swipe down on the sport card to switch favorites. Hold the card to add or select a sport.",
     ],
   ],
   [privacy]: [
     [
       "Backup files",
-      "Anyone with an exported backup can read it. Contact details and notes are optional. Resetting TeamUp does not delete files you have exported.",
+      "Anyone with an exported backup can read it, including roster photos and results. Contact details and notes are optional. Resetting TeamUp does not delete files you have exported.",
     ],
     [
       "On this device",
-      "TeamUp stores your preferences, rosters and saved games locally in this app or browser. Player profiles can include contact information, notes, availability and skill ratings. There is no TeamUp account or cloud sync.",
+      "TeamUp stores your preferences, roster and saved games locally in this app or browser. Player profiles can include contact information, notes, availability and skill ratings. There is no TeamUp account or cloud sync.",
     ],
     [
       "Saved matches",
-      "Games keep copies of player details, even after you remove someone from a roster. Delete the saved games too if you want to remove those copies.",
+      "Games keep copies of player details, even after you remove someone from your roster. Delete the saved games too if you want to remove those copies.",
     ],
     [
       "What you share",
@@ -208,26 +225,20 @@ export default function SettingsExtras({ reset, error }) {
   const canShare = Platform.OS !== "web" || !!navigator.share;
   return (
     <>
+      <SectionHeading>Support</SectionHeading>
       <Card style={{ gap: 3 }}>
-        <T bold size={12} style={{ letterSpacing: 1.5 }} color={c.green}>
-          SUPPORT
-        </T>
         {item("help-circle-outline", help, () => open(help))}
         {item("star-outline", "Rate app", rate, "Google Play")}
         {item("share-variant-outline", share, () => open(share))}
       </Card>
+      <SectionHeading>About</SectionHeading>
       <Card style={{ gap: 3 }}>
-        <T bold size={12} style={{ letterSpacing: 1.5 }} color={c.green}>
-          ABOUT
-        </T>
         {item("information-outline", about, () => open(about), version)}
         {item("shield-lock-outline", privacy, () => open(privacy))}
         {item("file-document-outline", terms, () => open(terms))}
       </Card>
+      <SectionHeading>Device data</SectionHeading>
       <Card style={{ gap: 3 }}>
-        <T bold size={12} style={{ letterSpacing: 1.5 }} color={c.muted}>
-          DEVICE DATA
-        </T>
         {item(
           "restore",
           resetTitle,
@@ -380,8 +391,8 @@ export default function SettingsExtras({ reset, error }) {
                 <>
                   <T style={{ lineHeight: 22 }}>
                     {destructive
-                      ? "This permanently deletes every roster, saved game, guest, draft and preference on this device across all sports. This cannot be undone."
-                      : "Restore System appearance and choose your sport again. Your rosters, drafts and saved games will stay on this device."}
+                      ? "This permanently deletes your roster, every saved game, guest, draft and preference on this device across all sports. This cannot be undone."
+                      : "Restore System appearance and choose your sport again. Your roster, drafts and saved games will stay on this device."}
                   </T>
                   {destructive && (
                     <Input

@@ -1,9 +1,32 @@
+import { PanelFinish } from "./CardFinish";
+import * as Haptics from "expo-haptics";
 import React, { createContext, useContext } from "react";
-import { View, Text, Pressable, TextInput, Platform } from "react-native";
+import {
+  View,
+  Image,
+  Text,
+  Pressable,
+  TextInput,
+  Platform,
+} from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 export const UI = createContext({});
 export const useUI = () => useContext(UI);
+// Nested editors take precedence over the containing screen.
+export function useBackAction(active, action, priority = 1) {
+  const { backActions } = useUI();
+  const latest = React.useRef(action);
+  latest.current = action;
+  React.useLayoutEffect(() => {
+    if (!active) return;
+    const item = { priority, run: () => latest.current() };
+    backActions.current.add(item);
+    return () => {
+      backActions.current.delete(item);
+    };
+  }, [active, priority, backActions]);
+}
 export const palette = (dark) =>
   dark
     ? {
@@ -79,16 +102,43 @@ export function Card({ children, style }) {
           borderColor: c.line,
           backgroundColor: c.card,
           padding: 16,
-          borderRadius: 20,
+          borderRadius: 21,
+          borderBottomWidth: 2,
+          shadowColor: "#001A15",
+          shadowOpacity: c.dark ? 0.22 : 0.08,
+          shadowOffset: { width: 0, height: 3 },
+          shadowRadius: 5,
+          elevation: 2,
           gap: 12,
         },
         style,
       ]}
     >
+      <PanelFinish dark={c.dark} tint={c.green} />
       {children}
     </View>
   );
 }
+export function FormCard({ icon, title, children, detail }) {
+  const { c } = useUI();
+  return (
+    <Card style={{ padding: 12, gap: 10 }}>
+      <Row>
+        <Icon name={icon} size={20} />
+        <T bold size={16} accessibilityRole="header" style={{ flex: 1 }}>
+          {title}
+        </T>
+        {!!detail && (
+          <T size={12} bold color={c.green}>
+            {detail}
+          </T>
+        )}
+      </Row>
+      {children}
+    </Card>
+  );
+}
+
 export function Tap({ onPress, children, style, disabled, ...props }) {
   const { c } = useUI();
   const [focus, setFocus] = React.useState(false);
@@ -130,7 +180,11 @@ export function Btn({
     color = danger ? c.red : primary ? "white" : active ? c.green : c.ink;
   return (
     <Tap
-      onPress={onPress}
+      onPress={(e) => {
+        if (primary && Platform.OS !== "web")
+          Haptics.selectionAsync().catch(() => {});
+        onPress?.(e);
+      }}
       disabled={disabled}
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled, selected: !!active }}
@@ -141,8 +195,16 @@ export function Btn({
           gap: 7,
           borderRadius: 14,
           borderWidth: 1,
-          borderColor: primary ? "#007953" : active ? c.green : c.line,
-          backgroundColor: primary ? "#007953" : active ? c.tint : c.card,
+          borderColor: primary
+            ? c.primary || "#007953"
+            : active
+              ? c.green
+              : c.line,
+          backgroundColor: primary
+            ? c.primary || "#007953"
+            : active
+              ? c.tint
+              : c.card,
           paddingHorizontal: 13,
           paddingVertical: 10,
           minHeight: primary ? 50 : 44,
@@ -171,7 +233,8 @@ export function Input({ label, style, ...props }) {
         placeholderTextColor={c.muted}
         {...props}
         style={[
-          Platform.OS === "web" && props.multiline && { scrollbarWidth: "none" },
+          Platform.OS === "web" &&
+            props.multiline && { scrollbarWidth: "none" },
           {
             color: c.ink,
             fontSize: 16,
@@ -218,6 +281,13 @@ export function Title({ children, hint }) {
   );
 }
 export function Avatar({ p, index = 0 }) {
+  if (p.photo)
+    return (
+      <Image
+        source={{ uri: p.photo }}
+        style={{ width: 40, height: 40, borderRadius: 20 }}
+      />
+    );
   return (
     <View
       style={{
@@ -233,7 +303,8 @@ export function Avatar({ p, index = 0 }) {
     >
       <T bold color="#173A2D">
         {p.jersey ||
-          p.name
+          (p.name || "?")
+            .replace(/\s*\(Demo\)$/, "")
             .split(/\s+/)
             .slice(0, 2)
             .map((s) => s[0])

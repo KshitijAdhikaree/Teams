@@ -1,402 +1,148 @@
 import React from "react";
-import { radii } from "../utils/theme";
-import { View, StyleSheet } from "react-native";
-const FIELD_LINE = "rgba(255,255,255,0.72)";
-const FIELD_LINE_SOFT = "rgba(255,255,255,0.34)";
-const getSurfaceType = (sportName) => {
-  if (sportName === "Cricket") return "oval";
-  if (sportName === "Baseball") return "diamond";
-  if (
-    ["Basketball", "Volleyball", "Badminton", "Futsal", "Handball"].includes(
-      sportName,
-    )
-  ) {
-    return "court";
-  }
-  return "field";
+import { StyleSheet } from "react-native";
+import Svg, { G, Path, Rect, Circle, Ellipse } from "react-native-svg";
+const tones = {
+  Football: "#12744c",
+  Futsal: "#096781",
+  Basketball: "#ad6034",
+  Rugby: "#42793b",
+  Volleyball: "#086c80",
+  Badminton: "#187565",
+  Hockey: "#12629c",
+  Handball: "#176792",
+  Cricket: "#387c46",
+  Baseball: "#296643",
 };
-
-const getSurfaceColor = (sportName) => {
-  if (["Basketball", "Volleyball", "Badminton"].includes(sportName))
-    return "#244054";
-  if (["Futsal", "Handball"].includes(sportName)) return "#234a5a";
-  if (sportName === "Baseball") return "#37533a";
-  if (sportName === "Cricket") return "#31573a";
-  return "#24533a";
+const markings = {
+  Football:
+    "M74 18V99H246V18 M120 18V48H200V18 M130 18V8H190V18 M126 99Q160 135 194 99 M14 31Q27 31 27 18 M293 18Q293 31 306 31 M158 76H162",
+  Futsal:
+    "M60 18Q60 103 141 103H179Q260 103 260 18 M140 18V9H180V18 M158 150H162",
+  Handball:
+    "M50 18Q50 94 139 94H181Q270 94 270 18Z M138 18V8H182V18 M150 107H170 M156 69H164",
+  Hockey:
+    "M14 128H306 M91 18Q91 82 151 82H169Q229 82 229 18 M147 18V8H173V18 M158 45H162",
+  Rugby: "M14 55H306 M14 132H306 M136 39V61H184V39",
+  Basketball:
+    "M118 18V110H202V18Z M30 18V64C46 209 274 209 290 64V18 M138 35H182 M138 49A22 22 0 0 0 182 49",
+  Volleyball: "M38 18H282V240H38Z M38 166H282 M38 232H282",
+  Badminton: "M14 44H306 M14 175H306 M160 18V175 M37 18V240 M283 18V240",
 };
-
-const TacticalSurface = ({ sportName, accent }) => {
-  const surfaceType = getSurfaceType(sportName);
-
+const dashed = {
+  Rugby: "M14 75H306 M14 192H306 M36 55V240 M284 55V240 M78 55V240 M242 55V240",
+  Hockey: "M69 18Q69 104 151 104H169Q251 104 251 18",
+  Handball: "M21 18Q21 133 139 133H181Q299 133 299 18",
+};
+export default function TacticalSurface({ sportName: s }) {
+  const wood = s === "Basketball",
+    net = ["Volleyball", "Badminton"].includes(s);
   return (
-    <View
-      style={[styles.surface, { backgroundColor: getSurfaceColor(sportName) }]}
+    <Svg
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      width="100%"
+      height="100%"
+      viewBox="0 0 320 480"
+      preserveAspectRatio="none"
     >
-      {Array.from({ length: 8 }).map((_, index) => (
-        <View
-          key={`stripe-${index}`}
-          pointerEvents="none"
-          style={[
-            styles.surfaceStripe,
-            {
-              top: `${index * 12.5}%`,
-              backgroundColor:
-                index % 2 ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.035)",
-            },
-          ]}
+      <Rect width="320" height="480" fill={tones[s] || tones.Football} />
+      {Array.from({ length: wood ? 32 : 8 }, (_, i) => (
+        <Rect
+          key={i}
+          x="0"
+          y={i * (wood ? 15 : 60)}
+          width="320"
+          height={wood ? 7 : 30}
+          fill="#fff"
+          opacity=".055"
         />
       ))}
-
-      <View pointerEvents="none" style={styles.boundary} />
-
-      {surfaceType === "field" && <FieldMarkings accent={accent} />}
-      {surfaceType === "court" && (
-        <CourtMarkings accent={accent} sportName={sportName} />
-      )}
-      {surfaceType === "oval" && <OvalMarkings accent={accent} />}
-      {surfaceType === "diamond" && <DiamondMarkings accent={accent} />}
-    </View>
+      <G stroke="#ffffff" strokeOpacity=".79" strokeWidth="1.6" fill="none">
+        {s === "Cricket" ? (
+          <>
+            <Ellipse cx="160" cy="240" rx="150" ry="226" />
+            <Ellipse cx="160" cy="240" rx="94" ry="134" strokeDasharray="5 5" />
+            <Rect
+              x="137"
+              y="179"
+              width="46"
+              height="122"
+              fill="#ad915c"
+              stroke="none"
+            />
+            <Path d="M133 195H187 M133 285H187 M144 182V201 M176 182V201 M144 278V298 M176 278V298 M144 188H176 M144 292H176" />
+          </>
+        ) : s === "Baseball" ? (
+          <>
+            <Path fill="#397c45" d="M160 420L8 243V113Q160 -59 312 113V243Z" />
+            <Path
+              fill="#ab7049"
+              stroke="none"
+              d="M160 420L40 280Q160 94 280 280Z"
+            />
+            <Path fill="#33814f" d="M160 420L63 307L160 194L257 307Z" />
+            <Circle cx="160" cy="307" r="14" fill="#bf854e" />
+            {[
+              [160, 420],
+              [63, 307],
+              [160, 194],
+              [257, 307],
+            ].map(([x, y]) => (
+              <Rect
+                key={x + ":" + y}
+                x={x - 5}
+                y={y - 5}
+                width="10"
+                height="10"
+                fill="white"
+                rotation={45}
+                origin={x + "," + y}
+              />
+            ))}
+          </>
+        ) : (
+          <>
+            {s !== "Volleyball" && (
+              <Rect x="14" y="18" width="292" height="444" />
+            )}
+            {[0, 180].map((angle) => (
+              <G key={angle} transform={"rotate(" + angle + " 160 240)"}>
+                {wood && (
+                  <>
+                    <Rect
+                      x="118"
+                      y="18"
+                      width="84"
+                      height="92"
+                      fill="#703828"
+                    />
+                    <Circle cx="160" cy="110" r="32" />
+                    <Circle cx="160" cy="44" r="7" strokeWidth="3" />
+                  </>
+                )}
+                <Path
+                  d={markings[s] || markings.Football}
+                  fill={
+                    s === "Volleyball"
+                      ? "#b86034"
+                      : s === "Handball"
+                        ? "#12456e"
+                        : "none"
+                  }
+                />
+                {dashed[s] && <Path d={dashed[s]} strokeDasharray="7 7" />}
+              </G>
+            ))}
+            <Path d="M14 240H306" strokeWidth={net ? 4 : 1.6} />
+            {["Football", "Basketball", "Futsal"].includes(s) && (
+              <>
+                <Circle cx="160" cy="240" r={s === "Football" ? 42 : 30} />
+                <Circle cx="160" cy="240" r="2" fill="white" />
+              </>
+            )}
+          </>
+        )}
+      </G>
+    </Svg>
   );
-};
-
-const FieldMarkings = ({ accent }) => (
-  <>
-    <View pointerEvents="none" style={styles.midLine} />
-    <View
-      pointerEvents="none"
-      style={[styles.centerCircle, { borderColor: FIELD_LINE }]}
-    />
-    <View
-      pointerEvents="none"
-      style={[styles.centerSpot, { backgroundColor: accent }]}
-    />
-    <View pointerEvents="none" style={styles.topPenaltyBox} />
-    <View pointerEvents="none" style={styles.bottomPenaltyBox} />
-    <View pointerEvents="none" style={styles.topGoalBox} />
-    <View pointerEvents="none" style={styles.bottomGoalBox} />
-    <View pointerEvents="none" style={styles.topGoalLine} />
-    <View pointerEvents="none" style={styles.bottomGoalLine} />
-    {[22, 38, 62, 78].map((top) => (
-      <View
-        key={`field-zone-${top}`}
-        pointerEvents="none"
-        style={[styles.softZoneLine, { top: `${top}%` }]}
-      />
-    ))}
-  </>
-);
-
-const CourtMarkings = ({ accent, sportName }) => (
-  <>
-    <View pointerEvents="none" style={styles.midLine} />
-    <View
-      pointerEvents="none"
-      style={[styles.centerCircleCourt, { borderColor: FIELD_LINE }]}
-    />
-    <View
-      pointerEvents="none"
-      style={[styles.centerSpot, { backgroundColor: accent }]}
-    />
-    <View pointerEvents="none" style={styles.courtLeftLine} />
-    <View pointerEvents="none" style={styles.courtRightLine} />
-    <View pointerEvents="none" style={styles.courtTopLane} />
-    <View pointerEvents="none" style={styles.courtBottomLane} />
-    <View pointerEvents="none" style={styles.courtTopArc} />
-    <View pointerEvents="none" style={styles.courtBottomArc} />
-    {sportName !== "Basketball" && (
-      <>
-        <View
-          pointerEvents="none"
-          style={[styles.softZoneLine, { top: "26%" }]}
-        />
-        <View
-          pointerEvents="none"
-          style={[styles.softZoneLine, { top: "74%" }]}
-        />
-      </>
-    )}
-  </>
-);
-
-const OvalMarkings = ({ accent }) => (
-  <>
-    <View pointerEvents="none" style={styles.cricketOval} />
-    <View
-      pointerEvents="none"
-      style={[styles.cricketPitch, { borderColor: accent }]}
-    />
-    <View pointerEvents="none" style={[styles.cricketCrease, { top: "40%" }]} />
-    <View pointerEvents="none" style={[styles.cricketCrease, { top: "60%" }]} />
-    <View pointerEvents="none" style={[styles.softZoneLine, { top: "50%" }]} />
-  </>
-);
-
-const DiamondMarkings = ({ accent }) => (
-  <>
-    <View
-      pointerEvents="none"
-      style={[styles.baseballDiamond, { borderColor: FIELD_LINE }]}
-    />
-    <View pointerEvents="none" style={styles.baseballInfieldArc} />
-    <View
-      pointerEvents="none"
-      style={[styles.basePoint, styles.homeBase, { backgroundColor: accent }]}
-    />
-    <View pointerEvents="none" style={[styles.basePoint, styles.firstBase]} />
-    <View pointerEvents="none" style={[styles.basePoint, styles.secondBase]} />
-    <View pointerEvents="none" style={[styles.basePoint, styles.thirdBase]} />
-    <View pointerEvents="none" style={[styles.softZoneLine, { top: "58%" }]} />
-  </>
-);
-
-const styles = StyleSheet.create({
-  surface: {
-    ...StyleSheet.absoluteFillObject,
-    overflow: "hidden",
-  },
-  surfaceStripe: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: "12.5%",
-  },
-  boundary: {
-    position: "absolute",
-    left: "6%",
-    right: "6%",
-    top: "4%",
-    bottom: "4%",
-    borderWidth: 2,
-    borderColor: FIELD_LINE,
-    borderRadius: radii.sm,
-  },
-  midLine: {
-    position: "absolute",
-    left: "6%",
-    right: "6%",
-    top: "50%",
-    height: 2,
-    backgroundColor: FIELD_LINE,
-  },
-  centerCircle: {
-    position: "absolute",
-    width: "36%",
-    aspectRatio: 1,
-    borderRadius: 999,
-    borderWidth: 2,
-    left: "32%",
-    top: "41%",
-  },
-  centerCircleCourt: {
-    position: "absolute",
-    width: "28%",
-    aspectRatio: 1,
-    borderRadius: 999,
-    borderWidth: 2,
-    left: "36%",
-    top: "43%",
-  },
-  centerSpot: {
-    position: "absolute",
-    width: 8,
-    height: 8,
-    borderRadius: 999,
-    left: "50%",
-    top: "50%",
-    marginLeft: -4,
-    marginTop: -4,
-  },
-  topPenaltyBox: {
-    position: "absolute",
-    left: "20%",
-    right: "20%",
-    top: "4%",
-    height: "18%",
-    borderWidth: 2,
-    borderTopWidth: 0,
-    borderColor: FIELD_LINE,
-  },
-  bottomPenaltyBox: {
-    position: "absolute",
-    left: "20%",
-    right: "20%",
-    bottom: "4%",
-    height: "18%",
-    borderWidth: 2,
-    borderBottomWidth: 0,
-    borderColor: FIELD_LINE,
-  },
-  topGoalBox: {
-    position: "absolute",
-    left: "34%",
-    right: "34%",
-    top: "4%",
-    height: "8%",
-    borderWidth: 2,
-    borderTopWidth: 0,
-    borderColor: FIELD_LINE,
-  },
-  bottomGoalBox: {
-    position: "absolute",
-    left: "34%",
-    right: "34%",
-    bottom: "4%",
-    height: "8%",
-    borderWidth: 2,
-    borderBottomWidth: 0,
-    borderColor: FIELD_LINE,
-  },
-  topGoalLine: {
-    position: "absolute",
-    top: "2%",
-    left: "42%",
-    right: "42%",
-    height: 4,
-    borderRadius: radii.pill,
-    backgroundColor: FIELD_LINE,
-  },
-  bottomGoalLine: {
-    position: "absolute",
-    bottom: "2%",
-    left: "42%",
-    right: "42%",
-    height: 4,
-    borderRadius: radii.pill,
-    backgroundColor: FIELD_LINE,
-  },
-  softZoneLine: {
-    position: "absolute",
-    left: "6%",
-    right: "6%",
-    height: 1,
-    backgroundColor: FIELD_LINE_SOFT,
-  },
-  courtLeftLine: {
-    position: "absolute",
-    left: "50%",
-    top: "4%",
-    bottom: "4%",
-    width: 1,
-    backgroundColor: FIELD_LINE_SOFT,
-  },
-  courtRightLine: {
-    position: "absolute",
-    left: "24%",
-    top: "4%",
-    bottom: "4%",
-    width: 1,
-    backgroundColor: FIELD_LINE_SOFT,
-  },
-  courtTopLane: {
-    position: "absolute",
-    left: "34%",
-    right: "34%",
-    top: "4%",
-    height: "19%",
-    borderWidth: 2,
-    borderTopWidth: 0,
-    borderColor: FIELD_LINE,
-  },
-  courtBottomLane: {
-    position: "absolute",
-    left: "34%",
-    right: "34%",
-    bottom: "4%",
-    height: "19%",
-    borderWidth: 2,
-    borderBottomWidth: 0,
-    borderColor: FIELD_LINE,
-  },
-  courtTopArc: {
-    position: "absolute",
-    left: "28%",
-    right: "28%",
-    top: "14%",
-    height: "18%",
-    borderBottomWidth: 2,
-    borderColor: FIELD_LINE,
-    borderRadius: 999,
-  },
-  courtBottomArc: {
-    position: "absolute",
-    left: "28%",
-    right: "28%",
-    bottom: "14%",
-    height: "18%",
-    borderTopWidth: 2,
-    borderColor: FIELD_LINE,
-    borderRadius: 999,
-  },
-  cricketOval: {
-    position: "absolute",
-    left: "9%",
-    right: "9%",
-    top: "10%",
-    bottom: "10%",
-    borderWidth: 2,
-    borderColor: FIELD_LINE,
-    borderRadius: 999,
-  },
-  cricketPitch: {
-    position: "absolute",
-    left: "41%",
-    right: "41%",
-    top: "34%",
-    bottom: "34%",
-    borderWidth: 2,
-    borderRadius: radii.sm,
-    backgroundColor: "rgba(238,202,142,0.24)",
-  },
-  cricketCrease: {
-    position: "absolute",
-    left: "35%",
-    right: "35%",
-    height: 2,
-    backgroundColor: FIELD_LINE,
-  },
-  baseballDiamond: {
-    position: "absolute",
-    width: "54%",
-    aspectRatio: 1,
-    left: "23%",
-    top: "39%",
-    borderWidth: 2,
-    transform: [{ rotate: "45deg" }],
-  },
-  baseballInfieldArc: {
-    position: "absolute",
-    left: "16%",
-    right: "16%",
-    top: "34%",
-    height: "44%",
-    borderTopWidth: 2,
-    borderColor: FIELD_LINE_SOFT,
-    borderRadius: 999,
-  },
-  basePoint: {
-    position: "absolute",
-    width: 10,
-    height: 10,
-    borderRadius: 999,
-    backgroundColor: "#ffffffeb",
-  },
-  homeBase: {
-    left: "50%",
-    top: "75%",
-    marginLeft: -5,
-  },
-  firstBase: {
-    left: "72%",
-    top: "56%",
-  },
-  secondBase: {
-    left: "50%",
-    top: "37%",
-    marginLeft: -5,
-  },
-  thirdBase: {
-    left: "25%",
-    top: "56%",
-  },
-});
-export default TacticalSurface;
+}

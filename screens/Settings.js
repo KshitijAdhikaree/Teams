@@ -9,10 +9,17 @@ import {
   Btn,
   Choices,
   useUI,
-  Title,
   palette,
 } from "../components/Kit";
-import { Toggle, LinkRow, Badge } from "../components/SettingsControls";
+import { DeckBanner, DeckChoices, SectionHeading } from "../components/DeckUI";
+import {
+  Toggle,
+  Badge,
+  LinkRow,
+  SettingsCard,
+} from "../components/SettingsControls";
+import { glassFinish, sportFinishes } from "../utils/sportTheme";
+import { CardColor, CardRim } from "../components/CardFinish";
 import { SPORTS } from "../utils/sports";
 import { colors, defaults, sharing, gamePrefs } from "../utils/preferences";
 import Backup from "./Backup";
@@ -24,13 +31,20 @@ const sports = "My sports",
   kit = "Customization",
   share = "Sharing & export",
   backup = "Data & backup";
+const sections = {
+  [sports]: "star",
+  [game]: "tune-variant",
+  [kit]: "tshirt-crew",
+  [share]: "share-variant",
+  [backup]: "database",
+};
+
 function Appearance() {
-  const { options, appearance, changeTheme, changeOptions, c } = useUI();
+  const { options, appearance, changeTheme, changeOptions, c, sport } = useUI();
+  const matchGame = options.matchGameAccent !== false;
+  const setAccent = (matchGameAccent) => changeOptions({ matchGameAccent });
   return (
-    <Card>
-      <T bold size={18}>
-        Appearance
-      </T>
+    <Card style={{ padding: 12 }}>
       <Row>
         {["System", "Light", "Dark"].map((name) => {
           const selected = name === appearance,
@@ -79,7 +93,7 @@ function Appearance() {
                   style={{
                     height: 16,
                     width: "100%",
-                    backgroundColor: "#00845D",
+                    backgroundColor: c.primary,
                     borderRadius: 4,
                   }}
                 />
@@ -100,12 +114,65 @@ function Appearance() {
           );
         })}
       </Row>
-      <Toggle
-        label="Reduce motion"
-        hint="Also follows device accessibility settings."
-        value={options.reduce}
-        onChange={(reduce) => changeOptions({ reduce })}
-      />
+      <View
+        style={{
+          borderTopWidth: 1,
+          borderColor: c.line,
+          paddingTop: 10,
+          gap: 10,
+        }}
+      >
+        <Row>
+          {[true, false].map((follow) => {
+            const label = follow ? "Game accent" : "Clear Glass";
+            const colors = follow ? sportFinishes[sport] : glassFinish;
+            const active = matchGame === follow;
+            return (
+              <Tap
+                key={label}
+                accessibilityLabel={label}
+                accessibilityState={{ selected: active }}
+                onPress={() => setAccent(follow)}
+                style={{
+                  flex: 1,
+                  borderRadius: 18,
+                  overflow: "hidden",
+                  backgroundColor: colors[2],
+                  padding: 12,
+                  gap: 9,
+                }}
+              >
+                <View
+                  pointerEvents="none"
+                  aria-hidden
+                  style={{ position: "absolute", inset: 0 }}
+                >
+                  <CardColor
+                    colors={colors}
+                    gradient={follow ? "gameSample" : "glassSample"}
+                  />
+                  <CardRim accent={colors[0]} />
+                </View>
+                <Row style={{ justifyContent: "space-between" }}>
+                  <Icon
+                    name={follow ? "palette-outline" : "layers-outline"}
+                    color="white"
+                    size={21}
+                  />
+                  <Icon
+                    name={active ? "check-circle" : "circle-outline"}
+                    size={18}
+                    color="white"
+                  />
+                </Row>
+                <T bold size={13} color="white">
+                  {label}
+                </T>
+              </Tap>
+            );
+          })}
+        </Row>
+      </View>
     </Card>
   );
 }
@@ -184,6 +251,7 @@ function ShareDefaults() {
 }
 export default function Settings({ reset, error }) {
   const {
+    appearance,
     section,
     openSection,
     c,
@@ -192,7 +260,6 @@ export default function Settings({ reset, error }) {
     options,
     changeOptions,
     config,
-    switchSport,
   } = useUI();
   const favorites = options.favorites;
   const save = (patch) =>
@@ -215,54 +282,57 @@ export default function Settings({ reset, error }) {
         marker: initial.marker,
       });
     if (section === share) changeOptions({ sharing });
-    if (section === sports)
-      changeOptions({ favorites: [], startup: "Last used" });
+    if (section === sports) changeOptions({ favorites: [] });
   };
   if (!section)
     return (
       <>
-        <Title>Settings</Title>
+        <DeckBanner
+          hero
+          title="Settings"
+          icon="cog"
+          detail={
+            appearance + " theme · " +
+            (options.matchGameAccent === false ? "Clear Glass" : "Game accent")
+          }
+        />
+        <SectionHeading>Appearance</SectionHeading>
         <Appearance />
-        <Card style={{ gap: 2 }}>
-          <T bold size={12} color={c.green} style={{ letterSpacing: 1.5 }}>
-            PLAY & PERSONALIZE
-          </T>
+        <SectionHeading>Play & personalize</SectionHeading>
+        <Card style={{ padding: 12, gap: 0 }}>
           {[
             [
               sports,
-              "star-outline",
-              favorites.length + " favorites · Start: " + options.startup,
+              favorites.length + (favorites.length === 1 ? " favorite" : " favorites"),
             ],
             [
               game,
-              "tune-variant",
-              sport +
-                " · " +
-                config.count +
+              config.count +
                 " teams · " +
                 config.mode +
                 " · " +
                 config.formation,
             ],
-            [
-              kit,
-              "tshirt-crew-outline",
-              sport + " · " + config.marker + " markers",
-            ],
+            [kit, config.marker + " markers"],
             [
               share,
-              "share-variant-outline",
               options.sharing.format +
                 " · " +
                 (options.sharing.watermark ? "Watermark on" : "Watermark off"),
             ],
-            [backup, "database-outline", "Storage, export and restore"],
-          ].map(([label, icon, detail]) => (
-            <LinkRow
+            [backup, "Storage, export and restore"],
+          ].map(([label, detail], i) => (
+            <View
               key={label}
-              {...{ label, icon, detail }}
-              action={() => openSection(label)}
-            />
+              style={{ borderTopWidth: i ? 1 : 0, borderColor: c.line }}
+            >
+              <LinkRow
+                label={label}
+                icon={sections[label]}
+                detail={detail}
+                action={() => openSection(label)}
+              />
+            </View>
           ))}
         </Card>
         <SettingsExtras reset={reset} error={error} />
@@ -270,35 +340,19 @@ export default function Settings({ reset, error }) {
     );
   return (
     <>
-      <Tap
-        accessibilityLabel="Back to settings"
-        onPress={() => openSection("")}
-      >
-        <Row>
-          <Icon name="chevron-left" />
-          <T color={c.green} bold>
-            Settings
-          </T>
-        </Row>
-      </Tap>
-      <Title>{section}</Title>
       {section === sports && (
         <>
-          <Card>
-            <T bold>Open TeamUp with</T>
-            <Choices
-              items={["Last used", ...SPORTS.map((s) => s.name)]}
-              value={options.startup}
-              change={(startup) => changeOptions({ startup })}
-            />
-          </Card>
-          <Card>
-            <T bold>Favorite sports</T>
-            <T color={c.muted}>Favorites appear first in the sport picker.</T>
+          <SettingsCard
+            title="Favorite sports"
+            icon="star-outline"
+            detail={favorites.length + " selected"}
+          >
+            <T color={c.muted}>Only favorites appear in the Home deck.</T>
             {SPORTS.map((s) => (
               <Toggle
                 key={s.name}
                 label={s.name}
+                icon={s.icon}
                 value={favorites.includes(s.name)}
                 onChange={(on) =>
                   changeOptions({
@@ -309,92 +363,94 @@ export default function Settings({ reset, error }) {
                 }
               />
             ))}
-          </Card>
+          </SettingsCard>
         </>
       )}
-      {[game, kit].includes(section) && (
-        <Btn
-          icon={meta.icon}
-          label={"Editing " + sport + " · Change sport"}
-          onPress={switchSport}
-        />
-      )}
       {section === game && (
-        <Card>
-          <T color={c.muted}>
-            New games only. Drafts and replays keep their setup.
-          </T>
-          <T bold>Teams</T>
-          <Choices
-            items={[2, 3, 4, 5, 6]}
-            value={config.count}
-            change={(count) => save({ count })}
-          />
-          <T bold>Generation mode</T>
-          <Choices
-            items={["Random", "Balanced", "Manual"]}
-            value={config.mode}
-            change={(mode) => save({ mode })}
-          />
-          <T bold>Starting formation</T>
-          <Choices
-            items={meta.formations.map((f) => f.name)}
-            value={config.formation}
-            change={(formation) => save({ formation })}
-          />
-        </Card>
+        <>
+          <SettingsCard icon="account-group-outline" title="Teams">
+            <DeckChoices
+              items={[2, 3, 4, 5, 6]}
+              value={config.count}
+              change={(count) => save({ count })}
+            />
+            <T bold>Generation mode</T>
+            <DeckChoices
+              items={["Random", "Balanced", "Manual"]}
+              value={config.mode}
+              change={(mode) => save({ mode })}
+            />
+            <T size={13} color={c.muted}>
+              Applies to new games. Drafts and replays keep their setup.
+            </T>
+          </SettingsCard>
+          <SettingsCard title="Starting formation" icon="strategy">
+            <Choices
+              items={meta.formations.map((f) => f.name)}
+              value={config.formation}
+              change={(formation) => save({ formation })}
+            />
+          </SettingsCard>
+        </>
       )}
       {section === kit && (
-        <Card>
-          <Row
-            style={{
-              justifyContent: "space-around",
-              backgroundColor: "#164E3E",
-              padding: 20,
-              borderRadius: 14,
-            }}
-          >
-            <Badge style={config} number="9" name="Ari" />
-            <Badge
-              style={{ ...config, home: config.away }}
-              number="7"
-              name="Jo"
+        <>
+          <SettingsCard title="Player markers" icon="tshirt-crew-outline">
+            <Row
+              style={{
+                justifyContent: "space-around",
+                backgroundColor: c.accent[2],
+                padding: 20,
+                borderRadius: 14,
+              }}
+            >
+              <Badge style={config} number="9" name="Ari" />
+              <Badge
+                style={{ ...config, home: config.away }}
+                number="7"
+                name="Jo"
+              />
+            </Row>
+            <DeckChoices
+              items={["Circle", "Square", "Diamond"]}
+              value={config.marker}
+              change={(marker) => save({ marker })}
             />
-          </Row>
-          <T bold>Player markers</T>
-          <Choices
-            items={["Circle", "Square", "Diamond"]}
-            value={config.marker}
-            change={(marker) => save({ marker })}
-          />
-          <Toggle
-            label="Show jersey numbers"
-            hint="Use initials when numbers are hidden or missing."
-            value={config.numbers}
-            onChange={(numbers) => save({ numbers })}
-          />
-          <Swatches
-            label="Home color"
-            value={config.home}
-            change={(home) => save({ home })}
-          />
-          <Swatches
-            label="Away color"
-            value={config.away}
-            change={(away) => save({ away })}
-          />
-          {config.home === config.away && (
-            <T color={c.muted}>
-              Different colors make teams easier to tell apart.
-            </T>
-          )}
-        </Card>
+            <Toggle
+              label="Show jersey numbers"
+              hint="Use initials when numbers are hidden or missing."
+              value={config.numbers}
+              onChange={(numbers) => save({ numbers })}
+            />
+          </SettingsCard>
+          <SettingsCard title="Team colors" icon="palette-outline">
+            <Swatches
+              label="Home color"
+              value={config.home}
+              change={(home) => save({ home })}
+            />
+            <Swatches
+              label="Away color"
+              value={config.away}
+              change={(away) => save({ away })}
+            />
+            {config.home === config.away && (
+              <T color={c.muted}>
+                Different colors make teams easier to tell apart.
+              </T>
+            )}
+          </SettingsCard>
+        </>
       )}
       {section === share && <ShareDefaults />}
       {section === backup ? (
         <Backup />
       ) : (
-        <Btn label={"Reset " + section.toLowerCase()} onPress={resetSection} />
+        <Btn
+          icon="backup-restore"
+          label={"Reset " + section.toLowerCase()}
+          onPress={resetSection}
+        />
       )}
     </>
   );

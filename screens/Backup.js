@@ -4,7 +4,7 @@ import * as Picker from "expo-document-picker";
 import * as FS from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useUI, T, Card, Btn, Row, Choices, Input } from "../components/Kit";
-import { Toggle } from "../components/SettingsControls";
+import { Toggle, SettingsCard } from "../components/SettingsControls";
 import {
   snapshot,
   redact,
@@ -71,19 +71,40 @@ function differences(a, b) {
     .filter((k) => !equalData(a[k], b[k]))
     .map((k) => {
       const display = (x) =>
-        Array.isArray(x)
-          ? x
-              .map((p) =>
-                p.players
-                  ? p.name +
-                    " (" +
-                    p.players.map((v) => v.name).join(", ") +
-                    ")"
-                  : p.name || [p.playerId, p.x, p.y].join(" · "),
+        k === "bySport"
+          ? Object.entries(x || {})
+              .map(([sport, info]) =>
+                [
+                  sport,
+                  info.position,
+                  info.availability,
+                  "Skill " + (info.skill ?? 3) + "/5",
+                  "Attack " + (info.attack ?? "Auto"),
+                  "Defense " + (info.defense ?? "Auto"),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
               )
               .join(", ")
-          : String(x ?? "—");
-      return k + " · " + display(a[k]) + " → " + display(b[k]);
+          : Array.isArray(x)
+            ? x
+                .map((p) =>
+                  p.players
+                    ? p.name +
+                      " (" +
+                      p.players.map((v) => v.name).join(", ") +
+                      ")"
+                    : p.name || [p.playerId, p.x, p.y].join(" · "),
+                )
+                .join(", ")
+            : String(x ?? "—");
+      return (
+        (k === "bySport" ? "Playing details" : k) +
+        " · " +
+        display(a[k]) +
+        " → " +
+        display(b[k])
+      );
     })
     .join("\n");
 }
@@ -125,10 +146,7 @@ export default function Backup() {
   if (file)
     return (
       <>
-        <Card>
-          <T bold size={18}>
-            Restore preview
-          </T>
+        <SettingsCard title="Restore preview" icon="backup-restore">
           <T>Device · {summary(device)}</T>
           <T>Backup · {summary(file)}</T>
           <Choices
@@ -154,7 +172,7 @@ export default function Backup() {
               onChange={usePrefsSet}
             />
           )}
-        </Card>
+        </SettingsCard>
         {plan.conflicts.map((d, i) =>
           d.rename ? (
             <Card key={i}>
@@ -239,10 +257,7 @@ export default function Backup() {
   );
   return (
     <>
-      <Card>
-        <T color={c.green} bold>
-          ON THIS DEVICE
-        </T>
+      <SettingsCard title="On this device" icon="database-outline">
         <T size={27} bold>
           {kb} KB
         </T>
@@ -251,20 +266,18 @@ export default function Backup() {
           Estimated size of your saved data across all sports. Unsaved drafts
           stay out of backups.
         </T>
-      </Card>
-      <Card>
-        <T bold size={18}>
-          Export backup
-        </T>
+      </SettingsCard>
+      <SettingsCard title="Export backup" icon="download-outline">
         <T>
-          Includes rosters, teams, lineups and preferences. Choose which private
-          details to add.
+          Includes your shared roster, teams, lineups and preferences. Choose
+          which private details to add.
         </T>
         <Toggle
           label="Contact information"
           value={contacts}
           onChange={setContacts}
         />
+        <T color={c.muted}>Backups include roster photos and saved results.</T>
         <Toggle label="Private notes" value={notes} onChange={setNotes} />
         <T size={13} color={c.muted}>
           Anyone with the file can read it. Keep it somewhere private.
@@ -276,11 +289,8 @@ export default function Backup() {
           label="Export backup"
           onPress={() => run(() => exportFile(redact(device, contacts, notes)))}
         />
-      </Card>
-      <Card>
-        <T size={18} bold>
-          Restore from a file
-        </T>
+      </SettingsCard>
+      <SettingsCard title="Restore from a file" icon="folder-open-outline">
         <T color={c.muted}>Review changes before merging or replacing data.</T>
         <Btn
           icon="folder-open-outline"
@@ -293,7 +303,7 @@ export default function Backup() {
             })
           }
         />
-      </Card>
+      </SettingsCard>
     </>
   );
 }

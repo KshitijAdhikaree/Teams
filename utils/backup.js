@@ -1,7 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { validEvent } from "./matchday";
 import { SPORTS } from "./sports";
 import {
-  getPlayers,
+  getRoster,
+  rosterKey,
+  combineRosters,
+  migrateRatings,
   getLineups,
   getSportPreferences,
   themeKey,
@@ -10,7 +14,6 @@ import { optionsKey, defaults, validateOptions } from "./preferences";
 
 const journal = "teamup:restoreJournal";
 const names = SPORTS.map((s) => s.name);
-export const groups = ["players", "games"];
 const copy = (x) => JSON.parse(JSON.stringify(x));
 export function equalData(a, b) {
   if (a === b) return true;
@@ -32,9 +35,8 @@ export function equalData(a, b) {
   );
 }
 const canonical = (s) => s.trim().toLowerCase();
-const key = (name, group) =>
-  "teamup:" + name + ":" + (group === "games" ? "lineups" : "players");
 export function countRecords(snapshot, group) {
+  if (group === "players") return snapshot.roster.length;
   return names.reduce(
     (total, name) => total + snapshot.sports[name][group].length,
     0,
@@ -44,13 +46,13 @@ export async function snapshot() {
   const sports = {};
   for (const name of names)
     sports[name] = {
-      players: await getPlayers(name),
       games: await getLineups(name),
     };
   const { preferredSports } = await getSportPreferences();
   return {
     type: "TeamUp",
-    version: 1,
+    version: 2,
+    roster: await getRoster(),
     created: new Date().toISOString(),
     contacts: true,
     notes: true,
@@ -76,11 +78,16 @@ export function redact(data, contacts, notes) {
 function requireValid(ok) {
   if (!ok)
     throw Error(
-      "Invalid or unsupported TeamUp backup. Choose a complete version 1 file.",
+      "Invalid or unsupported TeamUp backup. Choose a complete TeamUp file.",
     );
 }
 const string = (x) => typeof x === "string" && x.trim().length > 0;
 const unique = (list, get) => new Set(list.map(get)).size === list.length;
+function validRatings(p) {
+  return [p.skill, p.attack, p.defense].every(
+    (v) => v === undefined || [1, 2, 3, 4, 5].includes(v),
+  );
+}
 function players(list) {
   requireValid(
     Array.isArray(list) &&
@@ -92,7 +99,11 @@ function players(list) {
           ["contact", "notes", "availability", "jersey", "position"].every(
             (k) => p[k] === undefined || typeof p[k] === "string",
           ) &&
-          (p.skill === undefined || [1, 2, 3, 4, 5].includes(p.skill)) &&
+          (!p.photo ||
+            (typeof p.photo === "string" &&
+              /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.photo) &&
+              p.photo.length < 50000)) &&
+          validRatings(p) &&
           (p.guest === undefined || typeof p.guest === "boolean"),
       ) &&
       unique(list, (p) => p.id),
@@ -103,7 +114,7 @@ export function parseBackup(raw) {
     const x = JSON.parse(raw);
     requireValid(
       x.type === "TeamUp" &&
-        x.version === 1 &&
+        [1, 2].includes(x.version) &&
         typeof x.contacts === "boolean" &&
         typeof x.notes === "boolean" &&
         ["Light", "Dark", "System"].includes(x.theme) &&
@@ -115,11 +126,12 @@ export function parseBackup(raw) {
     );
     for (const name of names) {
       const group = x.sports[name];
-      players(group.players);
+      if (x.version === 1) {
+        players(group.players);
+        requireValid(unique(group.players, (p) => canonical(p.name)));
+      }
       requireValid(
-        unique(group.players, (p) => canonical(p.name)) &&
-          Array.isArray(group.games) &&
-          unique(group.games, (g) => g.id),
+        Array.isArray(group.games) && unique(group.games, (g) => g.id),
       );
       for (const g of group.games) {
         requireValid(
@@ -140,19 +152,52 @@ export function parseBackup(raw) {
             Array.isArray(g.teams),
         );
         players(g.players);
+        requireValid(validEvent(g));
         const ids = new Set(g.players.map((p) => p.id));
         requireValid(
           g.positions.every(
             (p) =>
               ids.has(p.playerId) &&
+              (p.role === undefined || typeof p.role === "string") &&
               [p.x, p.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1),
           ) && unique(g.positions, (p) => p.playerId),
         );
         for (const t of g.teams) {
-          requireValid(string(t.name) && string(t.id));
+          requireValid(
+            string(t.name) &&
+              string(t.id) &&
+              (!t.locks || Array.isArray(t.locks)) &&
+              (!t.color ||
+                (typeof t.color === "string" &&
+                  /^#[a-f0-9]{6}$/i.test(t.color))) &&
+              (!t.emblem || typeof t.emblem === "string"),
+          );
           players(t.players);
         }
-        if (g.kind === "quick") {
+        if (g.kit !== undefined)
+          requireValid(
+            typeof g.kit === "string" && /^#[a-f0-9]{6}$/i.test(g.kit),
+          );
+        if (g.kind === "field" && g.teams.length) {
+          requireValid(g.teams.length === 2);
+          for (const team of g.teams) {
+            const members = new Set(team.players.map((p) => p.id));
+            requireValid(
+              string(team.formationName) &&
+                Array.isArray(team.positions) &&
+                unique(team.positions, (p) => p.playerId) &&
+                team.positions.every(
+                  (p) =>
+                    members.has(p.playerId) &&
+                    (p.role === undefined || typeof p.role === "string") &&
+                    [p.x, p.y].every(
+                      (n) => Number.isFinite(n) && n >= 0 && n <= 1,
+                    ),
+                ),
+            );
+          }
+        }
+        if (g.kind === "quick" || g.teams.length) {
           const assigned = g.teams.flatMap((t) => t.players);
           requireValid(
             g.teams.length >= 2 &&
@@ -164,6 +209,30 @@ export function parseBackup(raw) {
         }
       }
     }
+    if (x.version === 1) {
+      x.roster = combineRosters(x.sports);
+      x.version = 2;
+      for (const name of names) delete x.sports[name].players;
+    }
+    players(x.roster);
+    requireValid(unique(x.roster, (p) => canonical(p.name)));
+    for (const p of x.roster) {
+      requireValid(
+        p.bySport &&
+          typeof p.bySport === "object" &&
+          !Array.isArray(p.bySport) &&
+          Object.entries(p.bySport).every(
+            ([sport, profile]) =>
+              names.includes(sport) &&
+              validRatings(profile) &&
+              typeof profile.position === "string" &&
+              ["Available", "Maybe", "Unavailable"].includes(
+                profile.availability,
+              ),
+          ),
+      );
+    }
+    x.roster = x.roster.map(migrateRatings);
     return redact(x, x.contacts, x.notes);
   } catch {
     requireValid(false);
@@ -196,41 +265,47 @@ export function planRestore(device, source, replace = false, choices = {}) {
   let added = 0,
     matched = 0,
     removed = 0;
-  for (const name of names) {
-    for (const group of groups) {
-      const target = result.sports[name][group];
-      const existing = device.sports[name][group];
-      const incoming = source.sports[name][group];
-      if (replace)
-        removed += existing.filter(
-          (x) => !incoming.some((y) => x.id === y.id),
-        ).length;
-      for (const item of incoming) {
-        const index = existing.findIndex((x) => x.id === item.id);
-        const current = existing[index];
-        if (current) matched++;
-        else added++;
-        if (replace) continue;
-        const candidate = preserve(copy(item), current, source);
-        const id = JSON.stringify([name, group, item.id]);
-        if (current) {
-          if (equalData(current, candidate)) continue;
-          conflicts.push({ id, name, group, current, candidate });
-          if (choices[id]) target[index] = candidate;
-        } else target.push(candidate);
-      }
-      // Name collisions must not silently join unrelated players or break saved references.
-      if (!replace && group === "players") {
-        const used = new Set();
-        for (const p of target) {
-          const original = p.name;
-          let i = 2;
-          while (used.has(canonical(p.name)))
-            p.name = original + " (" + i++ + ")";
-          if (p.name !== original)
-            conflicts.push({ rename: true, name, original, renamed: p.name });
-          used.add(canonical(p.name));
-        }
+  const collections = [
+    { name: "Shared roster", group: "players", records: (data) => data.roster },
+    ...names.map((name) => ({
+      name,
+      group: "games",
+      records: (data) => data.sports[name].games,
+    })),
+  ];
+  for (const { name, group, records } of collections) {
+    const target = records(result),
+      existing = records(device),
+      incoming = records(source);
+    if (replace)
+      removed += existing.filter(
+        (x) => !incoming.some((y) => x.id === y.id),
+      ).length;
+    for (const item of incoming) {
+      const index = existing.findIndex((x) => x.id === item.id);
+      const current = existing[index];
+      if (current) matched++;
+      else added++;
+      if (replace) continue;
+      const candidate = preserve(copy(item), current, source);
+      const id = JSON.stringify([name, group, item.id]);
+      if (current) {
+        if (equalData(current, candidate)) continue;
+        conflicts.push({ id, name, group, current, candidate });
+        if (choices[id]) target[index] = candidate;
+      } else target.push(candidate);
+    }
+    // Name collisions must not silently join unrelated players or break saved references.
+    if (!replace && group === "players") {
+      const used = new Set();
+      for (const p of target) {
+        const original = p.name;
+        let i = 2;
+        while (used.has(canonical(p.name)))
+          p.name = original + " (" + i++ + ")";
+        if (p.name !== original)
+          conflicts.push({ rename: true, name, original, renamed: p.name });
+        used.add(canonical(p.name));
       }
     }
   }
@@ -245,9 +320,12 @@ function entries(data) {
     ["teamup:sportOnboardingComplete", "true"],
     ["teamup:legacyPlayersMigrated", "true"],
   ];
+  pairs.push([rosterKey, JSON.stringify(data.roster)]);
   for (const name of names)
-    for (const group of groups)
-      pairs.push([key(name, group), JSON.stringify(data.sports[name][group])]);
+    pairs.push([
+      "teamup:" + name + ":lineups",
+      JSON.stringify(data.sports[name].games),
+    ]);
   return pairs;
 }
 export async function recover() {

@@ -2,8 +2,8 @@
   "expo": {
     "name": "TeamUp Your Personal Manager",
     "slug": "TeamUp",
-    "version": "2.0.0",
-    "orientation": "portrait",
+    "version": "2.0.1",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#101815",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.teamUp.teamManagementApp",
-      "versionCode": 4,
+      "versionCode": 5,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/teamup-header.png",
@@ -38,6 +38,14 @@
     },
     "plugins": [
       "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Select a player photo for your roster.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-splash-screen",
         {
