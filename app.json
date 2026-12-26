@@ -5,13 +5,8 @@
     "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#101820",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#101820"
-    },
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#101815",
     "ios": {
       "supportsTablet": true
     },
@@ -20,17 +15,17 @@
       "versionCode": 4,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#101820"
+        "foregroundImage": "./assets/teamup-header.png",
+        "backgroundColor": "#101815"
       }
     },
     "androidStatusBar": {
-      "backgroundColor": "#101820",
+      "backgroundColor": "#101815",
       "barStyle": "light-content",
       "translucent": false
     },
     "androidNavigationBar": {
-      "backgroundColor": "#101820",
+      "backgroundColor": "#101815",
       "barStyle": "light-content"
     },
     "web": {
@@ -41,6 +36,17 @@
         "projectId": "ac85a3c4-8bc4-49ef-ac48-a2d2da572fb7"
       }
     },
-    "plugins": ["expo-font"]
+    "plugins": [
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/teamup-header.png",
+          "imageWidth": 240,
+          "resizeMode": "contain",
+          "backgroundColor": "#101815"
+        }
+      ]
+    ]
   }
 }
